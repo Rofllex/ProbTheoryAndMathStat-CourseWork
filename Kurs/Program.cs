@@ -1,13 +1,9 @@
-﻿using System;
-using System.Buffers;
-
-namespace Kurs;
-
+﻿namespace Kurs;
 class Program
 {
     static void Main(string[] args)
     {
-        const int n = 500;
+        const int n = 50;
         const int B = 1000;
         const double trueMu = 0.0;
 
@@ -29,11 +25,8 @@ class Program
     /// <param name="trueMu"></param>
     static void EstimateAlgorithm(ReadOnlySpan<double> originalSamples, string algorithmName, EstimateDelegate algFn, int B, double trueMu)
     {
-
         double[] meanEstimates = BootstrapRunner.Run(originalSamples, algFn, B);
-
         var meanMetrics = MetricsCalculator.Estimate(meanEstimates, trueMu);
-
         Console.Write("Оценка '{0}'. N: {1}, B: {2}, mu: {3}", algorithmName, originalSamples.Length, B, trueMu);
         Console.WriteLine();
 
@@ -43,7 +36,6 @@ class Program
         Console.WriteLine($"СКО: {meanMetrics.StandardDeviation}");
     }
 }
-
 
 /// <summary>
 /// Метрики оценивания алгоритма.
@@ -63,7 +55,7 @@ internal struct AlgorithmEstimateMetrics
     /// </summary>
     public double Variance { get; set; }
     /// <summary>
-    /// Среднеквадратичное отклонение
+    /// Среднеквадратичная ошибка
     /// </summary>
     public double StandardDeviation { get; set; }
 }
@@ -81,22 +73,17 @@ internal static class MetricsCalculator
     public static AlgorithmEstimateMetrics Estimate(ReadOnlySpan<double> samples, double trueTheta = 0.0d)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(samples.Length, 2);
-
         int B = samples.Length;
-
         double mean = Mean(samples);
         double bias = mean - trueTheta;
-
         double sumOfSquares = 0.0d;
         for (int i = 0; i < samples.Length; ++i)
         {
             double diff = samples[i] - mean;
             sumOfSquares += diff * diff;
         }
-
         double variance = sumOfSquares / (B - 1);
-        double stdDev = Math.Sqrt(variance);
-
+        double stdDev = variance + bias * bias;
         return new AlgorithmEstimateMetrics
         {
             Mean = mean,
@@ -120,9 +107,6 @@ internal static class MetricsCalculator
     }
 }
 
-/// <summary>
-/// 
-/// </summary>
 internal static class BootstrapRunner
 {
     /// <summary>
@@ -175,21 +159,6 @@ internal static class BootstrapRunner
             });
         }
         return bootstrapEstimates;
-    }
-
-    public static (double Lower, double Upper) GetConfidenceInterval(ReadOnlySpan<double> bootstrapEstimates, double alpha = 0.0d)
-    {
-        using var memOwn = MemoryPool<double>.Shared.Rent(bootstrapEstimates.Length);
-        Memory<double> sorted = memOwn.Memory.Slice(0, bootstrapEstimates.Length);
-        bootstrapEstimates.CopyTo(sorted.Span);
-        sorted.Span.Sort();
-
-        int lowerIndex = (int)Math.Floor(sorted.Length * (alpha / 2.0d));
-        int upperIndex = (int)Math.Floor(sorted.Length * (1.0 - alpha / 2.0d));
-
-        if (upperIndex >= sorted.Length)
-            upperIndex = sorted.Length - 1;
-        return (sorted.Span[lowerIndex], sorted.Span[upperIndex]);
     }
 }
 
@@ -272,4 +241,3 @@ internal static class NormalDistribution
         return mu + z0 * sigma;
     }
 }
-
